@@ -1,44 +1,54 @@
 # Pactum_Public
-Weryfikacja wersji programu Pactum
+
+Opis modułu Pactum w portalu Ordo
 
 ## Czym jest Pactum
 
-Pactum to program na Windows (Python, interfejs PySide6) do przygotowywania porozumień z właścicielami nieruchomości. Wczytuje wypisy z rejestru gruntów w formacie PDF, zamienia je w edytowalną tabelę do przeglądu i generuje porozumienia oraz pisma przewodnie jako pliki .docx i PDF.
+Pactum to moduł Ordo, portalu w przeglądarce dla biur projektowych sieci elektroenergetycznych. Ordo ma jedno logowanie i konto firmy, a moduły włącza się osobno dla każdej firmy. Pactum zamienia wypisy z rejestru gruntów w PDF w edytowalną tabelę, generuje z niej porozumienia z właścicielami nieruchomości i pisma przewodnie oraz prowadzi rejestr projektu. Obsługuje dwa warianty dokumentów, zależnie od operatora sieci dystrybucyjnej.
 
-To repozytorium zawiera opis programu, mapę obsługiwanych wypisów i plik z numerem wersji. Kodu tu nie ma.
+To repozytorium zawiera tylko opis modułu. Kod jest prywatny.
 
 ## Jak to działa
 
-1. Ustawienia startowe i dane projektu.
-2. Wskazanie folderu z wypisami albo pojedynczych plików PDF.
-3. Odczyt warstwy tekstowej PDF (pdfplumber). Dla każdego znanego układu wydruku jest osobny parser oparty na regułach; plik czyta pierwszy parser, który go rozpozna.
-4. Podział wypisów zbiorczych na jednostki rejestrowe i połączenie osób w strony porozumień. Małżonkowie we wspólności ustawowej pod tym samym adresem dostają jedno wspólne porozumienie.
-5. Przegląd w edytowalnej tabeli, z ostrzeżeniami przy wierszach. Rejestr projektu można wyeksportować do Excela i zaimportować z powrotem.
-6. Generowanie dokumentów z szablonów Worda (.docx): wbudowanych albo własnych, wskazanych przez użytkownika. Powstają pliki .docx i PDF, zbiorczy PDF do druku i opcjonalnie zbiorczy .docx. PDF-y program robi przez Worda zainstalowanego na komputerze. Bez Worda zapisuje same pliki .docx i odnotowuje to w raporcie z przebiegu (`_raport.txt`).
+1. Użytkownik wybiera oddział na górnym pasku (firma z jednym oddziałem pomija ten krok) i wchodzi do projektu. Projekt prowadzi użytkownika przez kroki po kolei. Wyróżniona karta pokazuje, który krok jest następny.
+2. Ustawienia startowe: imię i nazwisko, telefon i e-mail do podpisu pism. Wpisuje się je raz na osobę.
+3. Dane projektu: operator sieci, rodzaj prac (budowa lub demontaż), dane Inwestora, pełnomocnictwo, temat zadania, zakres prac, miejscowość. Moduł pokazuje, ilu pól jeszcze brakuje. Kapitał zakładowy Inwestora jest pobierany z publicznego API KRS, chyba że użytkownik wpisze go ręcznie.
+4. Wypisy: wskazanie plików PDF albo ZIP, do 500 MB i 1000 plików na jedno wgranie. Przeglądarka wysyła pliki wprost do magazynu plików, a serwer analizuje je w tle.
+5. Analiza: serwer rozpakowuje archiwa, pomija PDF-y o identycznej treści i czyta pozostałe parserami opartymi na regułach. Dla każdego znanego układu wydruku jest osobny parser. Pactum rozpoznaje układ wydruku, a nie nazwę urzędu, więc ten sam parser może obsłużyć wypisy z różnych urzędów. Jeśli układ nie zostanie rozpoznany, Pactum zaznaczy to w kolumnie Uwagi. Wypisy zbiorcze są dzielone na jednostki rejestrowe, a osoby łączone w strony porozumień. Poprawki ręczne z poprzedniej analizy zostają zachowane.
+6. Przegląd: edytowalna tabela z filtrami, stanem wiersza i ostrzeżeniami. Wiersze można pomijać i dopisywać ręcznie.
+7. Generowanie: wybór formatu (PDF osobno dla każdego właściciela, Word osobno dla każdego właściciela, wszystko w jednym PDF do druku, wszystko w jednym pliku Word; nie łączy się z pismem przewodnim, wtedy komplet do druku powstaje w PDF), opcjonalnie pismo przewodnie i załączniki graficzne. Wynik to jeden ZIP z raportem `_raport.txt`.
+8. Rejestr porozumień: jeden wpis na wiersz tabeli, ze statusem, telefonem, datami, ważnością wypisu i notatką. Podsumowanie pokazuje, ile porozumień jest zdobytych, a ile brakuje. Excel służy tylko do eksportu wykazu. Import wykazu jest jednorazowy i działa tylko do pustego rejestru.
 
 ```
-wypisy PDF -> tekst z PDF -> parser układu -> tabela do przeglądu -> szablon Worda -> .docx / PDF + raport
+przeglądarka -> wypisy PDF/ZIP w magazynie -> zadanie w tle: parser układu -> tabela -> szablon firmy -> .docx / PDF + raport (ZIP)
 ```
 
-## Kontrole
+Zadania w tle zapisują stan i postęp w bazie, a strona sprawdza je co 3 sekundy. Zamknięcie karty nie przerywa zadania.
 
-- Odczyt jest oparty na regułach. W kodzie nie ma OCR ani uczenia maszynowego. Plik bez warstwy tekstowej daje wiersz oznaczony do ręcznego uzupełnienia.
-- Udziały w jednostce rejestrowej muszą sumować się do całości. Jeśli nie, wiersz dostaje ostrzeżenie. Wyjątek: wypis częściowy, w którym brakuje udziałów innych władających.
-- Gdy z tekstu wypadają osoby, program w jednym z układów wypisu czyta blok osób ponownie, po liniach tabeli narysowanych w PDF. Poprawka jest przyjmowana tylko wtedy, gdy liczba wpisów zgadza się z deklarowaną w wypisie.
-- Wiersz ma stan Gotowy, Uzupełnij albo Pominięty. Brak właściciela, działki lub obrębu blokuje dokument. Brak numeru księgi, brak adresu, błędna suma kontrolna PESEL i flagi z odczytu są ostrzeżeniami.
-- Ostrzeżenia z odczytu wskazują plik, stronę i jednostkę. Uszkodzony PDF daje wiersz z błędem odczytu i nie zatrzymuje wczytywania pozostałych plików.
-- Przy nierozpoznanym układzie program podaje krótki odcisk układu (skrót z nazw etykiet, bez danych osób).
-- PESEL i imiona rodziców służą do rozpoznawania osób i grupowania, ale nie trafiają do wygenerowanych dokumentów. Dziennik programu nie zapisuje danych rekordów.
-- Program sam łączy się z siecią tylko po informację o nowej wersji. Pobrane aktualizacje są sprawdzane podpisem cyfrowym. Zgłoszenie nierozpoznanego wypisu program przygotowuje jako szkic wiadomości z fragmentami problematycznych wypisów (do 10 stron z pliku); użytkownik sprawdza go i wysyła sam.
-- Ponad 2000 funkcji testowych (liczone statycznie w kodzie). Kontrola CI uruchamia lint i testy na Windows.
+PDF-y powstają w LibreOffice, nie w Wordzie. Układ stron PDF może się różnić od wydruku z Worda. Pliki .docx zawsze trafiają do ZIP-a. Układ stron .docx zależy od szablonu firmy. Gdy LibreOffice jest niedostępny, powstają same pliki .docx, a raport to odnotowuje.
 
-Znane ograniczenia (według dokumentacji autora): brak OCR dla skanów, brak automatycznego pobierania wypisów z portali powiatowych, brak eksportu rysunków CAD, edycja jednoosobowa. Nowy układ wypisu wymaga nowego parsera i nowego wydania.
+## Co pilnuje poprawności
+
+- Odczyt jest oparty na regułach. W Pactum nie ma OCR ani uczenia maszynowego. Plik bez warstwy tekstowej daje wiersz do ręcznego uzupełnienia.
+- Wiersz ma stan Gotowy, Uzupełnij albo Pominięty. Brak właściciela, działki lub obrębu albo wszystkie strony nieżyjące blokują dokument.
+- Ostrzeżenia dotyczą: braku numeru księgi wieczystej, błędnej sumy kontrolnej PESEL, braku adresu osoby oraz problemów zgłoszonych przy odczycie pliku.
+- Udziały w jednostce rejestrowej powinny sumować się do całości. Jeśli nie, wiersz dostaje ostrzeżenie.
+- Po analizie moduł wskazuje pliki, których odczyt wygląda podejrzanie.
+- PESEL służy do rozpoznawania osób, ale nie trafia do wygenerowanych dokumentów.
+- Projekt edytuje jedna osoba naraz. Pozostali widzą go do odczytu z etykietą „Edytuje …”. Blokada wygasa po 30 minutach bez zapisu, a zapis bez ważnej blokady odrzuca baza i API.
+- Dane każdej firmy są odizolowane w bazie (polityki RLS Postgresa). Pliki leżą pod osobnym prefiksem firmy. Testy izolacji działają na prawdziwym Postgresie.
+- Logowanie odbywa się jednorazowym linkiem wysyłanym e-mailem, bez haseł i bez samodzielnej rejestracji. Sesja trwa 14 dni.
+- Wgrane wypisy, rysunki i wygenerowane komplety to pliki tymczasowe. Nocne zadanie usuwa je po 30 dniach. Tabela i rejestr zostają, dopóki moduł jest ważny, a po jego wygaśnięciu przez 30 dni są dostępne tylko do odczytu. Potem są usuwane.
+- Każdy wgrany szablon firmy przechodzi kontrolę znaczników w osobnym procesie z limitami zasobów. Archiwum .docx jest sprawdzane (bez makr, z limitem rozmiaru po rozpakowaniu), a szablon renderuje się w piaskownicy.
+- Archiwa ZIP są rozpakowywane bezpiecznie: odrzucane są ścieżki bezwzględne i `..`, a liczba wpisów i rozmiar mają limity.
+
+Ograniczenia: brak OCR dla skanów, jedno trwające zadanie danego rodzaju na projekt, zadania wymagają ważnej sesji, a o końcu zadania portal nie wysyła e-maila. Pismo przewodnie wymaga własnego szablonu firmy. Dla jednego z operatorów firma musi wgrać własne szablony dokumentów. Nowy układ wypisu wymaga nowego parsera w Pactum.
 
 ## Gdzie Pactum czyta wypisy
 
 ![Mapa powiatów, z których urzędów Pactum czyta wypisy z rejestru gruntów](mapa/mapa-powiatow.svg)
 
-Na pomarańczowo — powiaty, z których urzędów program wczytał już prawdziwe wypisy
+Na pomarańczowo — powiaty, z których urzędów Pactum wczytał już prawdziwe wypisy
 z rejestru gruntów. Mapę można też [przybliżać i klikać](mapa/mapa-powiatow.geojson).
 
 | Województwo | Urząd wydający wypis |
@@ -56,29 +66,23 @@ z rejestru gruntów. Mapę można też [przybliżać i klikać](mapa/mapa-powiat
 | zachodniopomorskie | Starosta Szczecinecki |
 | zachodniopomorskie | Prezydent Miasta Szczecin |
 
-Szary powiat nie znaczy, że wypis się nie wczyta. Program rozpoznaje **układ wydruku**,
+Szary powiat nie znaczy, że wypis się nie wczyta. Pactum rozpoznaje **układ wydruku**,
 a nie nazwę urzędu, a wiele starostw drukuje wypisy tym samym oprogramowaniem.
-Jeśli wypis się nie wczyta, program pokaże w Uwagach „Nie rozpoznano układu wypisu” —
-wtedy wystarczy dać znać autorowi programu, a nowy urząd trafi na tę mapę.
+Jeśli układ nie zostanie rozpoznany, Pactum zaznaczy to w kolumnie Uwagi —
+wtedy wystarczy dać znać autorowi, a nowy urząd trafi na tę mapę.
 
-<sub>Stan na wersję 1.4.2 (10.10.2026). Granice powiatów: Państwowy Rejestr Granic,
+<sub>Granice powiatów: Państwowy Rejestr Granic,
 Główny Urząd Geodezji i Kartografii, w przeliczeniu z
 [ppatrzyk/polska-geojson](https://github.com/ppatrzyk/polska-geojson) (MIT).</sub>
 
 ## Technologia
 
-Python 3.11+, PySide6 (interfejs), pdfplumber (odczyt PDF), docxtpl (szablony Worda), openpyxl (rejestr w Excelu), pypdf (składanie PDF), pywin32 (Word przez COM, tylko do PDF). Instalator i aktualizacje w tle: Velopack. Budowa przez PyInstaller, kontrola jakości w GitHub Actions (ruff, pytest) na Windows.
+Interfejs: React, TypeScript i Vite, strona statyczna w Cloudflare Pages. Serwer: Python 3.12 i FastAPI w obrazie Dockera uruchamianym w Google Cloud Run. Zadania w tle to Cloud Run Jobs z tego samego obrazu. Dane, logowanie i pliki: Supabase (Postgres z RLS, Auth, Storage). Poczta: Resend. Dokumenty: docxtpl (szablony .docx), LibreOffice w trybie bez interfejsu (PDF), pdfplumber (odczyt PDF), openpyxl (eksport do Excela), pypdf (składanie PDF).
 
-## Status
-
-Aktualna wersja programu: 1.6.1 (26.10.2026). Plik `wydanie.json` w tym repozytorium służy starszym wersjom do sprawdzania aktualizacji i nie należy go zmieniać.
-
-Do zgłoszeń służą formularze Issues. Nie dołączaj do nich wypisów ani danych osób.
+Logika Pactum (parsery wypisów, model danych, kontrole, generator) jest osobną biblioteką. Ordo instaluje ją z prywatnego repozytorium jako zależność przypiętą do konkretnego commitu, a nie jako kopię kodu. Serwer działa bez interfejsu graficznego i bez Worda, pilnuje tego test automatyczny. Zmiana parsera wchodzi do portalu przez podniesienie przypiętego commitu i nowe wdrożenie. Zależności Pythona są przypięte z hashami, a CI sprawdza je narzędziami pip-audit i npm audit.
 
 ## Kod źródłowy
 
-Kod źródłowy jest prywatny. Przejście po programie i kodzie na żywo jest możliwe na prośbę.
+Kod źródłowy jest prywatny. Kod można omówić z autorem na prośbę, np. podczas spotkania. Do zgłoszeń służą Issues tego repozytorium. Nie dołączaj do nich wypisów ani danych osób.
 
-## In English
-
-Pactum is a Windows desktop application (Python, PySide6) that reads land-registry extract PDFs, turns them into an editable review table and generates agreements with property owners plus cover letters as .docx and PDF from Word templates. Extraction is rule-based, one parser per extract layout; the code contains no OCR or ML. Results are checked by share-balance and record-validation rules, and warnings point to file, page and unit. PDF output goes through the user's local Microsoft Word. The source code is private; a walkthrough is available on request. The Polish sections above describe the pipeline, checks, stack and status (version 1.6.1).
+Plik `wydanie.json` jest odczytywany przez wcześniejsze instalacje Pactum i nie należy go zmieniać.
